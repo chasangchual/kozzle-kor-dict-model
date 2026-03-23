@@ -17,8 +17,64 @@ Usage:
 """
 
 from __future__ import annotations
+import re
 from typing import Iterator, Optional
 from pydantic_xml import BaseXmlModel, attr, element
+
+
+# Pattern to match invalid XML 1.0 characters (control chars except tab, newline, carriage return)
+_INVALID_XML_CHARS_PATTERN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f]")
+
+
+def sanitize_xml(content: str) -> str:
+    """
+    Remove invalid XML 1.0 characters from content.
+
+    XML 1.0 does not allow certain control characters (0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F).
+    This function removes them to allow parsing of malformed XML data.
+
+    Args:
+        content: XML content as string.
+
+    Returns:
+        Sanitized XML content with invalid characters removed.
+
+    Example:
+        >>> with open('file.xml', encoding='utf-8') as f:
+        ...     content = f.read()
+        >>> clean_content = sanitize_xml(content)
+    """
+    return _INVALID_XML_CHARS_PATTERN.sub("", content)
+
+
+def sanitize_xml_file(input_path: str, output_path: Optional[str] = None) -> str:
+    """
+    Sanitize an XML file by removing invalid XML 1.0 characters.
+
+    Args:
+        input_path: Path to the input XML file.
+        output_path: Path to write the sanitized XML file.
+                    If None, overwrites the input file.
+
+    Returns:
+        Path to the sanitized file.
+
+    Example:
+        >>> # Overwrite the original file
+        >>> sanitize_xml_file('1_5000_20260319.xml')
+        >>> # Or write to a new file
+        >>> sanitize_xml_file('1_5000_20260319.xml', '1_5000_20260319_clean.xml')
+    """
+    with open(input_path, encoding="utf-8") as f:
+        content = f.read()
+
+    sanitized = sanitize_xml(content)
+
+    target_path = output_path if output_path else input_path
+    with open(target_path, "w", encoding="utf-8") as f:
+        f.write(sanitized)
+
+    return target_path
 
 
 class Feat(BaseXmlModel, tag="feat"):
@@ -30,7 +86,7 @@ class Feat(BaseXmlModel, tag="feat"):
     """
 
     att: str = attr(name="att")
-    val: str = attr(name="val")
+    val: Optional[str] = attr(name="val", default=None)
 
 
 class Multimedia(BaseXmlModel, tag="Multimedia"):
@@ -123,7 +179,7 @@ class SenseExample(BaseXmlModel, tag="SenseExample"):
     @property
     def examples(self) -> list[str]:
         """Get all example texts (may have multiple for dialogues)."""
-        return [f.val for f in self.feat if f.att == "example"]
+        return [f.val for f in self.feat if f.att == "example" and f.val is not None]
 
     @property
     def example(self) -> Optional[str]:
@@ -378,12 +434,15 @@ class RelatedForm(BaseXmlModel, tag="RelatedForm"):
         return None
 
 
-class LexicalEntry(BaseXmlModel, tag="LexicalEntry"):
+class LexicalEntry(BaseXmlModel, tag="LexicalEntry", search_mode="unordered"):
     """
     A dictionary entry representing a word or morpheme.
     Contains the lemma, senses, word forms, and metadata.
 
     XML: <LexicalEntry att="id" val="27733">...</LexicalEntry>
+
+    Note: search_mode="unordered" is required because feat elements are interleaved
+    with other child elements in the source XML.
     """
 
     att: Optional[str] = attr(name="att", default=None)
@@ -635,12 +694,18 @@ class KoreanDictionary(BaseXmlModel, tag="LexicalResource"):
         Returns:
             A KoreanDictionary instance.
 
+        Note:
+            Invalid XML characters (control characters) are automatically removed
+            from the input to handle malformed source data.
+
         Example:
             >>> dictionary = KoreanDictionary.from_xml_file('1_5000_20260319.xml')
             >>> print(f"Loaded {len(dictionary.entries)} entries")
         """
-        with open(filepath, "rb") as f:
-            return cls.from_xml(f.read())
+        with open(filepath, encoding="utf-8") as f:
+            content = f.read()
+        sanitized = sanitize_xml(content)
+        return cls.from_xml(sanitized.encode("utf-8"))
 
     @classmethod
     def from_xml_string(cls, xml_string: str) -> "KoreanDictionary":

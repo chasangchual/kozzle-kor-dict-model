@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file provides guidance for AI agents working with this codebase.
+Guidance for AI coding agents working with this codebase.
 
 ## Project Overview
 
@@ -8,63 +8,16 @@ This file provides guidance for AI agents working with this codebase.
 
 ## Tech Stack
 
-- **Python**: 3.10+
+- **Python**: 3.10+ (supports 3.10, 3.11, 3.12, 3.13)
 - **Pydantic**: 2.0+ (data validation)
 - **pydantic-xml**: 2.0+ (XML parsing with Pydantic)
 - **Package Manager**: uv
 - **Build System**: hatchling
-- **Linting**: ruff
-- **Type Checking**: mypy
-- **Testing**: pytest
+- **Linting/Formatting**: ruff
+- **Type Checking**: mypy (strict mode)
+- **Testing**: pytest with pytest-cov
 
-## Project Structure
-
-```
-korean_dict/
-├── __init__.py              # Package exports
-├── korean_dict_models.py    # Main Pydantic-XML models
-├── example.py               # Usage examples
-├── pyproject.toml           # Project configuration (uv/pip)
-├── README.md                # User documentation
-├── AGENTS.md                # This file
-└── tests/                   # Test files (if present)
-```
-
-## Key Files
-
-### `korean_dict_models.py`
-
-Contains all Pydantic-XML models for parsing the dictionary XML:
-
-| Model | Description |
-|-------|-------------|
-| `KoreanDictionary` | Main entry point, loads XML files |
-| `LexicalResource` | Root XML element |
-| `LexicalEntry` | Single dictionary entry |
-| `Sense` | Word meaning/definition |
-| `Equivalent` | Translation in another language |
-| `SenseExample` | Usage example |
-| `SenseRelation` | Antonym/synonym relations |
-| `WordForm` | Pronunciation/conjugation |
-| `FormRepresentation` | Abbreviated forms |
-| `RelatedForm` | Derived/compound words |
-| `Multimedia` | Images/media |
-| `Lemma` | Headword |
-| `Feat` | Attribute-value pair |
-
-### `__init__.py`
-
-Exports all public models. When adding new models, update both the imports and `__all__` list.
-
-### `pyproject.toml`
-
-Project configuration for uv/pip. Contains:
-- Dependencies
-- Dev dependencies
-- Build configuration
-- Tool configurations (ruff, mypy, pytest)
-
-## Development Commands
+## Build/Lint/Test Commands
 
 ```bash
 # Install dependencies
@@ -73,126 +26,133 @@ uv sync
 # Install with dev dependencies
 uv sync --dev
 
-# Run the example
-uv run python example.py
-
-# Run tests
+# Run all tests
 uv run pytest
 
-# Run type checking
-uv run mypy korean_dict_models.py
+# Run a single test file
+uv run pytest tests/test_models.py
 
-# Run linter
+# Run a single test function
+uv run pytest tests/test_models.py::test_function_name
+
+# Run tests with coverage
+uv run pytest --cov=. --cov-report=term-missing
+
+# Type checking
+uv run mypy korean_dict_models.py
+uv run mypy .
+
+# Lint check
 uv run ruff check .
+
+# Lint and auto-fix
+uv run ruff check . --fix
 
 # Format code
 uv run ruff format .
+
+# Format check (no changes)
+uv run ruff format . --check
+
+# Run the example
+uv run python example.py
 ```
 
-## XML Data Structure
+## Code Style Guidelines
 
-The models parse XML in this structure:
+### Imports
+Order: 1) Standard library, 2) Third-party, 3) Local (ruff `I` enforces this)
 
-```xml
-<LexicalResource dtdVersion="16">
-  <GlobalInformation>
-    <feat att="label" val="한국어기초사전 - 국립국어원 제공" />
-    <feat att="creationDate" val="2026/03/19 12:36:15" />
-  </GlobalInformation>
-  <Lexicon>
-    <feat att="language" val="kor" />
-    <LexicalEntry att="id" val="27733">
-      <feat att="partOfSpeech" val="명사" />
-      <Lemma>
-        <feat att="writtenForm" val="가" />
-      </Lemma>
-      <Sense att="id" val="1">
-        <feat att="definition" val="..." />
-        <Equivalent>
-          <feat att="language" val="영어" />
-          <feat att="lemma" val="edge" />
-        </Equivalent>
-      </Sense>
-    </LexicalEntry>
-  </Lexicon>
-</LexicalResource>
+```python
+from __future__ import annotations
+from typing import Iterator, Optional
+from pydantic_xml import BaseXmlModel, attr, element
+from .korean_dict_models import Feat
 ```
 
-## Coding Conventions
+### Formatting
+- **Line length**: 100 characters max
+- **Quotes**: Double quotes for strings
+- Run `uv run ruff format .` before committing
 
-1. **Model naming**: Use PascalCase matching XML element names
-2. **Property naming**: Use snake_case for Python properties
-3. **XML attributes**: Use `attr(name="...")` from pydantic-xml
-4. **XML elements**: Use `element(tag="...")` from pydantic-xml
-5. **Optional fields**: Always provide defaults for optional elements
-6. **Helper properties**: Add convenient accessors for common attribute lookups
+### Type Annotations
+All functions must have type annotations (mypy `disallow_untyped_defs`):
 
-## Adding New Features
+```python
+def search_by_word(self, word: str) -> list[LexicalEntry]:
+    return [e for e in self.entries if e.written_form == word]
+```
 
-### Adding a new model
+Use `Optional[T]` for nullable types. Prefer `list[T]` over `List[T]` (Python 3.10+).
 
-1. Define the model class inheriting from `BaseXmlModel`
-2. Set the `tag` parameter to match XML element name
-3. Define attributes with `attr()` and child elements with `element()`
-4. Add helper properties for common attribute lookups
-5. Export from `__init__.py`
-6. Document in README.md
+### Naming Conventions
 
-Example:
+| Type | Convention | Example |
+|------|------------|---------|
+| Classes/Models | PascalCase (match XML tag) | `LexicalEntry`, `SenseExample` |
+| Functions/Methods | snake_case | `get_entry_by_id`, `search_by_word` |
+| Properties | snake_case | `written_form`, `part_of_speech` |
+| Constants | UPPER_SNAKE_CASE | `DEFAULT_LANGUAGE` |
+| Private | Leading underscore | `_parse_feat` |
+
+### Pydantic-XML Model Pattern
+
 ```python
 class NewElement(BaseXmlModel, tag="NewElement"):
+    """Description of what this element represents.
+    
+    XML: <NewElement att="..." val="..."><feat att="..." val="..."/></NewElement>
+    """
     att: Optional[str] = attr(name="att", default=None)
     val: Optional[str] = attr(name="val", default=None)
     feat: list[Feat] = element(tag="feat", default=[])
-
+    
     @property
     def some_value(self) -> Optional[str]:
+        """Get value from feat with specific attribute."""
         for f in self.feat:
             if f.att == "someAttribute":
                 return f.val
         return None
 ```
 
-### Adding a new search method
+### Error Handling
 
-Add to `KoreanDictionary` or `LexicalResource`:
-```python
-def search_by_something(self, value: str) -> list[LexicalEntry]:
-    return [entry for entry in self.entries if entry.something == value]
+- Return `None` for missing optional data rather than raising exceptions
+- Use `Optional[T]` return types for lookups that may fail
+
+### Documentation
+
+- All public classes and methods must have docstrings
+- Include XML structure examples in model docstrings
+
+## Project Structure
+
+```
+├── __init__.py              # Package exports and __all__
+├── korean_dict_models.py    # All Pydantic-XML models
+├── example.py               # Usage examples
+├── pyproject.toml           # Project config (uv, ruff, mypy, pytest)
+├── tests/                   # Test files
+└── README.md                # User documentation
 ```
 
-## Testing Guidelines
+## Adding New Models
 
-- Test XML parsing with sample XML snippets
-- Test property accessors return correct values
-- Test search methods find correct entries
-- Test edge cases (missing attributes, empty lists)
+1. Define model in `korean_dict_models.py` inheriting from `BaseXmlModel`
+2. Set `tag` parameter to match XML element name
+3. Add helper properties for common feat lookups
+4. Export from `__init__.py` (both import and `__all__`)
+5. Add tests in `tests/`
+6. Document in README.md if user-facing
 
-## Common Tasks
+## Ruff Rules Enforced
 
-### Parse an XML file
-```python
-from korean_dict import KoreanDictionary
-dictionary = KoreanDictionary.from_xml_file("path/to/file.xml")
-```
+`E`, `W` (pycodestyle), `F` (Pyflakes), `I` (isort), `B` (bugbear), `C4` (comprehensions), `UP` (pyupgrade), `ARG` (unused args), `SIM` (simplify)
 
-### Access entries
-```python
-entries = dictionary.entries
-entry = dictionary.get_entry_by_id("27733")
-results = dictionary.search_by_word("가")
-```
-
-### Get translations
-```python
-for sense in entry.senses:
-    english = sense.get_equivalent("영어")
-    if english:
-        print(english["lemma"])
-```
+Ignored: `E501` (line length handled by formatter), `B008` (function calls in defaults - needed for pydantic)
 
 ## Data Source
 
-XML data files come from: https://krdict.korean.go.kr/openApi/openApiInfo
-
-The DTD specification is at: https://krdict.korean.go.kr/dtd/DTD_LMF_REV_16.dtd
+XML files from: https://krdict.korean.go.kr/openApi/openApiInfo
+DTD spec: https://krdict.korean.go.kr/dtd/DTD_LMF_REV_16.dtd

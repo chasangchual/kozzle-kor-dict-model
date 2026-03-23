@@ -12,6 +12,9 @@ Example:
 """
 
 from .korean_dict_models import (
+    # Utility functions
+    sanitize_xml,
+    sanitize_xml_file,
     # Core feature model
     Feat,
     # Translation and examples
@@ -41,6 +44,9 @@ from .korean_dict_models import (
 )
 
 __all__ = [
+    # Utility functions
+    "sanitize_xml",
+    "sanitize_xml_file",
     # Core feature model
     "Feat",
     # Translation and examples
