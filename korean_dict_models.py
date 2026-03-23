@@ -1,87 +1,204 @@
 """
 Korean Dictionary Models
 
-Pydantic models for representing the Korean Basic Dictionary (한국어기초사전) JSON structure.
+Pydantic-XML models for representing the Korean Basic Dictionary (한국어기초사전) XML structure.
 These models can be used to parse and validate the dictionary data from the National Institute
 of Korean Language (국립국어원).
 
 Usage:
-    from korean_dict_models import LexicalResource
-    import json
+    from korean_dict_models import KoreanDictionary
 
-    with open('1_5000_20260319.json', 'r', encoding='utf-8') as f:
-        data = json.load(f)
+    # Load from XML file
+    dictionary = KoreanDictionary.from_xml_file('1_5000_20260319.xml')
 
-    resource = LexicalResource.model_validate(data['LexicalResource'])
+    # Access entries
+    for entry in dictionary.entries:
+        print(f"{entry.written_form}: {entry.part_of_speech}")
 """
 
 from __future__ import annotations
-from typing import Optional, Union
-from pydantic import BaseModel, Field
+from typing import Iterator, Optional
+from pydantic_xml import BaseXmlModel, attr, element
 
 
-class Feat(BaseModel):
+class Feat(BaseXmlModel, tag="feat"):
     """
     Feature attribute-value pair.
     Used throughout the dictionary to represent various properties.
+
+    XML: <feat att="..." val="..." />
     """
 
-    att: str = Field(
-        ..., description="Attribute name (e.g., 'language', 'lemma', 'definition')"
-    )
-    val: str = Field(..., description="Attribute value")
+    att: str = attr(name="att")
+    val: str = attr(name="val")
 
 
-class Equivalent(BaseModel):
+class Multimedia(BaseXmlModel, tag="Multimedia"):
+    """
+    Multimedia content (images, etc.) associated with a sense.
+
+    XML: <Multimedia><feat att="type" val="사진"/>...</Multimedia>
+    """
+
+    feat: list[Feat] = element(tag="feat", default=[])
+
+    @property
+    def media_type(self) -> Optional[str]:
+        """Get the media type (e.g., 사진/photo)."""
+        for f in self.feat:
+            if f.att == "type":
+                return f.val
+        return None
+
+    @property
+    def label(self) -> Optional[str]:
+        """Get the media label."""
+        for f in self.feat:
+            if f.att == "label":
+                return f.val
+        return None
+
+    @property
+    def url(self) -> Optional[str]:
+        """Get the media URL."""
+        for f in self.feat:
+            if f.att == "url":
+                return f.val
+        return None
+
+
+class Equivalent(BaseXmlModel, tag="Equivalent"):
     """
     Translation equivalent in another language.
     Contains language, lemma (translated word), and definition in that language.
+
+    XML: <Equivalent><feat att="language" val="영어"/>...</Equivalent>
     """
 
-    feat: list[Feat] = Field(
-        default_factory=list,
-        description="List of features (language, lemma, definition)",
-    )
+    feat: list[Feat] = element(tag="feat", default=[])
+
+    @property
+    def language(self) -> Optional[str]:
+        """Get the language name."""
+        for f in self.feat:
+            if f.att == "language":
+                return f.val
+        return None
+
+    @property
+    def lemma(self) -> Optional[str]:
+        """Get the translated word/lemma."""
+        for f in self.feat:
+            if f.att == "lemma":
+                return f.val
+        return None
+
+    @property
+    def definition(self) -> Optional[str]:
+        """Get the definition in that language."""
+        for f in self.feat:
+            if f.att == "definition":
+                return f.val
+        return None
 
 
-class SenseExample(BaseModel):
+class SenseExample(BaseXmlModel, tag="SenseExample"):
     """
     Example usage of a word sense.
     Contains type (구/phrase, 문장/sentence, 대화/dialogue) and example text.
+
+    XML: <SenseExample><feat att="type" val="구"/><feat att="example" val="..."/></SenseExample>
     """
 
-    feat: list[Feat] = Field(
-        default_factory=list, description="List of features (type, example)"
-    )
+    feat: list[Feat] = element(tag="feat", default=[])
+
+    @property
+    def example_type(self) -> Optional[str]:
+        """Get the example type (구/phrase, 문장/sentence, 대화/dialogue)."""
+        for f in self.feat:
+            if f.att == "type":
+                return f.val
+        return None
+
+    @property
+    def examples(self) -> list[str]:
+        """Get all example texts (may have multiple for dialogues)."""
+        return [f.val for f in self.feat if f.att == "example"]
+
+    @property
+    def example(self) -> Optional[str]:
+        """Get the first example text."""
+        examples = self.examples
+        return examples[0] if examples else None
 
 
-class Sense(BaseModel):
+class SenseRelation(BaseXmlModel, tag="SenseRelation"):
+    """
+    Relation to another sense (e.g., antonym, synonym).
+
+    XML: <SenseRelation><feat att="type" val="반대말"/>...</SenseRelation>
+    """
+
+    feat: list[Feat] = element(tag="feat", default=[])
+
+    @property
+    def relation_type(self) -> Optional[str]:
+        """Get the relation type (e.g., 반대말/antonym)."""
+        for f in self.feat:
+            if f.att == "type":
+                return f.val
+        return None
+
+    @property
+    def related_id(self) -> Optional[str]:
+        """Get the ID of the related entry."""
+        for f in self.feat:
+            if f.att == "id":
+                return f.val
+        return None
+
+    @property
+    def related_lemma(self) -> Optional[str]:
+        """Get the lemma of the related word."""
+        for f in self.feat:
+            if f.att == "lemma":
+                return f.val
+        return None
+
+    @property
+    def homonym_number(self) -> Optional[str]:
+        """Get the homonym number of the related word."""
+        for f in self.feat:
+            if f.att == "homonymNumber":
+                return f.val
+        return None
+
+
+class Sense(BaseXmlModel, tag="Sense"):
     """
     A specific meaning/sense of a lexical entry.
     Contains definition, equivalents in other languages, and usage examples.
+
+    XML: <Sense att="id" val="1"><feat att="definition" val="..."/>...</Sense>
     """
 
-    att: Optional[str] = Field(
-        default=None, description="Attribute type (usually 'id')"
-    )
-    val: Optional[str] = Field(default=None, description="Sense ID")
-    feat: Union[Feat, list[Feat], None] = Field(
-        default=None, description="Definition and annotations"
-    )
-    Equivalent: Optional[list[Equivalent]] = Field(
-        default=None, description="Translations in other languages"
-    )
-    SenseExample: Optional[list[SenseExample]] = Field(
-        default=None, description="Usage examples"
-    )
+    att: Optional[str] = attr(name="att", default=None)
+    val: Optional[str] = attr(name="val", default=None)
+    feat: list[Feat] = element(tag="feat", default=[])
+    multimedia: list[Multimedia] = element(tag="Multimedia", default=[])
+    sense_examples: list[SenseExample] = element(tag="SenseExample", default=[])
+    equivalents: list[Equivalent] = element(tag="Equivalent", default=[])
+    sense_relations: list[SenseRelation] = element(tag="SenseRelation", default=[])
+
+    @property
+    def sense_id(self) -> Optional[str]:
+        """Get the sense ID."""
+        return self.val
 
     @property
     def definition(self) -> Optional[str]:
         """Extract the Korean definition from feat."""
-        if self.feat is None:
-            return None
-        feats = [self.feat] if isinstance(self.feat, Feat) else self.feat
-        for f in feats:
+        for f in self.feat:
             if f.att == "definition":
                 return f.val
         return None
@@ -89,10 +206,7 @@ class Sense(BaseModel):
     @property
     def annotation(self) -> Optional[str]:
         """Extract annotation from feat if available."""
-        if self.feat is None:
-            return None
-        feats = [self.feat] if isinstance(self.feat, Feat) else self.feat
-        for f in feats:
+        for f in self.feat:
             if f.att == "annotation":
                 return f.val
         return None
@@ -107,48 +221,91 @@ class Sense(BaseModel):
         Returns:
             Dictionary with 'lemma' and 'definition' keys, or None if not found.
         """
-        if not self.Equivalent:
-            return None
-        for equiv in self.Equivalent:
-            lang_match = False
-            result = {}
-            for f in equiv.feat:
-                if f.att == "language" and f.val == language:
-                    lang_match = True
-                elif f.att == "lemma":
-                    result["lemma"] = f.val
-                elif f.att == "definition":
-                    result["definition"] = f.val
-            if lang_match and result:
-                return result
+        for equiv in self.equivalents:
+            if equiv.language == language:
+                result = {}
+                if equiv.lemma:
+                    result["lemma"] = equiv.lemma
+                if equiv.definition:
+                    result["definition"] = equiv.definition
+                return result if result else None
+        return None
+
+    def get_antonym(self) -> Optional[SenseRelation]:
+        """Get the antonym relation if available."""
+        for rel in self.sense_relations:
+            if rel.relation_type == "반대말":
+                return rel
+        return None
+
+    def get_synonym(self) -> Optional[SenseRelation]:
+        """Get the synonym relation if available."""
+        for rel in self.sense_relations:
+            if rel.relation_type == "비슷한말":
+                return rel
         return None
 
 
-class Lemma(BaseModel):
+class FormRepresentation(BaseXmlModel, tag="FormRepresentation"):
     """
-    The headword/lemma of a lexical entry.
-    Contains the written form of the word.
+    Alternative form representation (e.g., abbreviated forms).
+
+    XML: <FormRepresentation><feat att="type" val="준말"/>...</FormRepresentation>
     """
 
-    feat: Union[Feat, list[Feat]] = Field(..., description="Written form feature")
+    feat: list[Feat] = element(tag="feat", default=[])
+
+    @property
+    def form_type(self) -> Optional[str]:
+        """Get the form type (e.g., 준말/abbreviation)."""
+        for f in self.feat:
+            if f.att == "type":
+                return f.val
+        return None
 
     @property
     def written_form(self) -> Optional[str]:
-        """Extract the written form of the lemma."""
-        feats = [self.feat] if isinstance(self.feat, Feat) else self.feat
-        for f in feats:
+        """Get the written form."""
+        for f in self.feat:
             if f.att == "writtenForm":
                 return f.val
         return None
 
+    @property
+    def pronunciation(self) -> Optional[str]:
+        """Get the pronunciation."""
+        for f in self.feat:
+            if f.att == "pronunciation":
+                return f.val
+        return None
 
-class WordForm(BaseModel):
+
+class WordForm(BaseXmlModel, tag="WordForm"):
     """
-    Pronunciation and audio information for a word.
-    Contains pronunciation type, phonetic representation, and audio URL.
+    Pronunciation, conjugation, and form information for a word.
+    Contains pronunciation type, phonetic representation, audio URL, and form representations.
+
+    XML: <WordForm><feat att="type" val="발음"/>...</WordForm>
     """
 
-    feat: list[Feat] = Field(default_factory=list, description="Pronunciation features")
+    feat: list[Feat] = element(tag="feat", default=[])
+    form_representations: list[FormRepresentation] = element(tag="FormRepresentation", default=[])
+
+    @property
+    def form_type(self) -> Optional[str]:
+        """Get the form type (발음/pronunciation, 활용/conjugation)."""
+        for f in self.feat:
+            if f.att == "type":
+                return f.val
+        return None
+
+    @property
+    def written_form(self) -> Optional[str]:
+        """Get the written form."""
+        for f in self.feat:
+            if f.att == "writtenForm":
+                return f.val
+        return None
 
     @property
     def pronunciation(self) -> Optional[str]:
@@ -167,13 +324,34 @@ class WordForm(BaseModel):
         return None
 
 
-class RelatedForm(BaseModel):
+class Lemma(BaseXmlModel, tag="Lemma"):
+    """
+    The headword/lemma of a lexical entry.
+    Contains the written form of the word.
+
+    XML: <Lemma><feat att="writtenForm" val="가"/></Lemma>
+    """
+
+    feat: list[Feat] = element(tag="feat", default=[])
+
+    @property
+    def written_form(self) -> Optional[str]:
+        """Extract the written form of the lemma."""
+        for f in self.feat:
+            if f.att == "writtenForm":
+                return f.val
+        return None
+
+
+class RelatedForm(BaseXmlModel, tag="RelatedForm"):
     """
     Related word forms (e.g., derived words, compound words).
     Contains relationship type, ID, and written form.
+
+    XML: <RelatedForm><feat att="type" val="파생어"/>...</RelatedForm>
     """
 
-    feat: list[Feat] = Field(default_factory=list, description="Related form features")
+    feat: list[Feat] = element(tag="feat", default=[])
 
     @property
     def relation_type(self) -> Optional[str]:
@@ -200,29 +378,21 @@ class RelatedForm(BaseModel):
         return None
 
 
-class LexicalEntry(BaseModel):
+class LexicalEntry(BaseXmlModel, tag="LexicalEntry"):
     """
     A dictionary entry representing a word or morpheme.
     Contains the lemma, senses, word forms, and metadata.
+
+    XML: <LexicalEntry att="id" val="27733">...</LexicalEntry>
     """
 
-    att: Optional[str] = Field(
-        default=None, description="Attribute type (usually 'id')"
-    )
-    val: Optional[str] = Field(default=None, description="Entry ID")
-    feat: list[Feat] = Field(
-        default_factory=list, description="Entry metadata features"
-    )
-    Lemma: Lemma = Field(..., description="The headword/lemma")
-    Sense: Union[Sense, list[Sense], None] = Field(
-        default=None, description="Word senses/meanings"
-    )
-    WordForm: Optional[WordForm] = Field(
-        default=None, description="Pronunciation information"
-    )
-    RelatedForm: Union[RelatedForm, list[RelatedForm], None] = Field(
-        default=None, description="Related words"
-    )
+    att: Optional[str] = attr(name="att", default=None)
+    val: Optional[str] = attr(name="val", default=None)
+    feat: list[Feat] = element(tag="feat", default=[])
+    lemma: Lemma = element(tag="Lemma")
+    word_forms: list[WordForm] = element(tag="WordForm", default=[])
+    related_forms: list[RelatedForm] = element(tag="RelatedForm", default=[])
+    senses: list[Sense] = element(tag="Sense", default=[])
 
     @property
     def entry_id(self) -> Optional[str]:
@@ -232,7 +402,7 @@ class LexicalEntry(BaseModel):
     @property
     def written_form(self) -> Optional[str]:
         """Get the written form of the word."""
-        return self.Lemma.written_form
+        return self.lemma.written_form
 
     @property
     def homonym_number(self) -> Optional[str]:
@@ -283,43 +453,70 @@ class LexicalEntry(BaseModel):
         return None
 
     @property
-    def senses(self) -> list[Sense]:
-        """Get all senses as a list."""
-        if self.Sense is None:
-            return []
-        if isinstance(self.Sense, list):
-            return self.Sense
-        return [self.Sense]
+    def subject_category(self) -> Optional[str]:
+        """Get the subject category."""
+        for f in self.feat:
+            if f.att == "subjectCategiory":  # Note: typo in original XML
+                return f.val
+        return None
 
     @property
-    def related_forms(self) -> list[RelatedForm]:
-        """Get all related forms as a list."""
-        if self.RelatedForm is None:
-            return []
-        if isinstance(self.RelatedForm, list):
-            return self.RelatedForm
-        return [self.RelatedForm]
+    def annotation(self) -> Optional[str]:
+        """Get the annotation/usage note."""
+        for f in self.feat:
+            if f.att == "annotation":
+                return f.val
+        return None
+
+    @property
+    def pronunciation(self) -> Optional[str]:
+        """Get the primary pronunciation."""
+        for wf in self.word_forms:
+            if wf.form_type == "발음" and wf.pronunciation:
+                return wf.pronunciation
+        return None
+
+    @property
+    def sound_url(self) -> Optional[str]:
+        """Get the primary audio URL."""
+        for wf in self.word_forms:
+            if wf.form_type == "발음" and wf.sound_url:
+                return wf.sound_url
+        return None
+
+    def get_conjugations(self) -> list[WordForm]:
+        """Get all conjugation forms."""
+        return [wf for wf in self.word_forms if wf.form_type == "활용"]
 
 
-class Lexicon(BaseModel):
+class Lexicon(BaseXmlModel, tag="Lexicon"):
     """
     The lexicon containing all lexical entries.
+
+    XML: <Lexicon><feat att="language" val="kor"/>...</Lexicon>
     """
 
-    LexicalEntry: list[LexicalEntry] = Field(
-        default_factory=list, description="List of dictionary entries"
-    )
+    feat: list[Feat] = element(tag="feat", default=[])
+    lexical_entries: list[LexicalEntry] = element(tag="LexicalEntry", default=[])
+
+    @property
+    def language(self) -> Optional[str]:
+        """Get the lexicon language code."""
+        for f in self.feat:
+            if f.att == "language":
+                return f.val
+        return None
 
 
-class GlobalInformation(BaseModel):
+class GlobalInformation(BaseXmlModel, tag="GlobalInformation"):
     """
     Global metadata about the dictionary.
     Contains label, creation date, and language coding information.
+
+    XML: <GlobalInformation><feat att="label" val="..."/>...</GlobalInformation>
     """
 
-    feat: list[Feat] = Field(
-        default_factory=list, description="Global information features"
-    )
+    feat: list[Feat] = element(tag="feat", default=[])
 
     @property
     def label(self) -> Optional[str]:
@@ -346,19 +543,22 @@ class GlobalInformation(BaseModel):
         return None
 
 
-class LexicalResource(BaseModel):
+class LexicalResource(BaseXmlModel, tag="LexicalResource"):
     """
     Root model representing the entire Korean dictionary resource.
     Contains global information and the lexicon with all entries.
+
+    XML: <LexicalResource dtdVersion="16">...</LexicalResource>
     """
 
-    GlobalInformation: GlobalInformation = Field(..., description="Dictionary metadata")
-    Lexicon: Lexicon = Field(..., description="The lexicon containing all entries")
+    dtd_version: Optional[str] = attr(name="dtdVersion", default=None)
+    global_information: GlobalInformation = element(tag="GlobalInformation")
+    lexicon: Lexicon = element(tag="Lexicon")
 
     @property
     def entries(self) -> list[LexicalEntry]:
         """Get all lexical entries."""
-        return self.Lexicon.LexicalEntry
+        return self.lexicon.lexical_entries
 
     def get_entry_by_id(self, entry_id: str) -> Optional[LexicalEntry]:
         """
@@ -399,36 +599,135 @@ class LexicalResource(BaseModel):
         """
         return [entry for entry in self.entries if entry.part_of_speech == pos]
 
-
-class KoreanDictionary(BaseModel):
-    """
-    Top-level wrapper for the JSON file structure.
-    The JSON file has 'LexicalResource' as the root key.
-    """
-
-    LexicalResource: LexicalResource = Field(..., description="The lexical resource")
-
-    @classmethod
-    def from_file(cls, filepath: str) -> "KoreanDictionary":
+    def search_by_level(self, level: str) -> list[LexicalEntry]:
         """
-        Load a Korean dictionary from a JSON file.
+        Search for entries by vocabulary level.
 
         Args:
-            filepath: Path to the JSON file.
+            level: Vocabulary level in Korean (초급, 중급, 고급).
+
+        Returns:
+            List of matching entries.
+        """
+        return [entry for entry in self.entries if entry.vocabulary_level == level]
+
+
+class KoreanDictionary(BaseXmlModel, tag="LexicalResource"):
+    """
+    Top-level wrapper matching the root XML element.
+    Alias for LexicalResource with additional convenience methods.
+
+    XML: <LexicalResource dtdVersion="16">...</LexicalResource>
+    """
+
+    dtd_version: Optional[str] = attr(name="dtdVersion", default=None)
+    global_information: GlobalInformation = element(tag="GlobalInformation")
+    lexicon: Lexicon = element(tag="Lexicon")
+
+    @classmethod
+    def from_xml_file(cls, filepath: str) -> "KoreanDictionary":
+        """
+        Load a Korean dictionary from an XML file.
+
+        Args:
+            filepath: Path to the XML file.
 
         Returns:
             A KoreanDictionary instance.
 
         Example:
-            >>> dictionary = KoreanDictionary.from_file('1_5000_20260319.json')
-            >>> entries = dictionary.LexicalResource.entries
-            >>> print(f"Loaded {len(entries)} entries")
+            >>> dictionary = KoreanDictionary.from_xml_file('1_5000_20260319.xml')
+            >>> print(f"Loaded {len(dictionary.entries)} entries")
         """
-        import json
+        with open(filepath, "rb") as f:
+            return cls.from_xml(f.read())
 
-        with open(filepath, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return cls.model_validate(data)
+    @classmethod
+    def from_xml_string(cls, xml_string: str) -> "KoreanDictionary":
+        """
+        Load a Korean dictionary from an XML string.
+
+        Args:
+            xml_string: XML content as string.
+
+        Returns:
+            A KoreanDictionary instance.
+        """
+        return cls.from_xml(xml_string.encode("utf-8"))
+
+    @property
+    def entries(self) -> list[LexicalEntry]:
+        """Get all lexical entries."""
+        return self.lexicon.lexical_entries
+
+    @property
+    def label(self) -> Optional[str]:
+        """Get the dictionary label."""
+        return self.global_information.label
+
+    @property
+    def creation_date(self) -> Optional[str]:
+        """Get the creation date."""
+        return self.global_information.creation_date
+
+    def get_entry_by_id(self, entry_id: str) -> Optional[LexicalEntry]:
+        """
+        Find an entry by its ID.
+
+        Args:
+            entry_id: The entry ID to search for.
+
+        Returns:
+            The matching LexicalEntry or None if not found.
+        """
+        for entry in self.entries:
+            if entry.entry_id == entry_id:
+                return entry
+        return None
+
+    def search_by_word(self, word: str) -> list[LexicalEntry]:
+        """
+        Search for entries by written form.
+
+        Args:
+            word: The word to search for (exact match).
+
+        Returns:
+            List of matching entries (may include homonyms).
+        """
+        return [entry for entry in self.entries if entry.written_form == word]
+
+    def search_by_part_of_speech(self, pos: str) -> list[LexicalEntry]:
+        """
+        Search for entries by part of speech.
+
+        Args:
+            pos: Part of speech in Korean (e.g., '명사', '동사', '형용사').
+
+        Returns:
+            List of matching entries.
+        """
+        return [entry for entry in self.entries if entry.part_of_speech == pos]
+
+    def search_by_level(self, level: str) -> list[LexicalEntry]:
+        """
+        Search for entries by vocabulary level.
+
+        Args:
+            level: Vocabulary level in Korean (초급, 중급, 고급).
+
+        Returns:
+            List of matching entries.
+        """
+        return [entry for entry in self.entries if entry.vocabulary_level == level]
+
+    def __len__(self) -> int:
+        """Return the number of entries in the dictionary."""
+        return len(self.entries)
+
+    def __iter__(self) -> Iterator[LexicalEntry]:
+        """Iterate over all entries."""
+        return iter(self.entries)
 
 
 # Convenience type aliases

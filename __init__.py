@@ -1,27 +1,37 @@
 """
 Korean Dictionary Models Package
 
-Pydantic models for parsing and working with the Korean Basic Dictionary
-(한국어기초사전) data from the National Institute of Korean Language (국립국어원).
+Pydantic-XML models for parsing and working with the Korean Basic Dictionary
+(한국어기초사전) XML data from the National Institute of Korean Language (국립국어원).
 
 Example:
     >>> from korean_dict import KoreanDictionary
-    >>> dictionary = KoreanDictionary.from_file('1_5000_20260319.json')
-    >>> for entry in dictionary.LexicalResource.entries[:5]:
+    >>> dictionary = KoreanDictionary.from_xml_file('1_5000_20260319.xml')
+    >>> for entry in dictionary.entries[:5]:
     ...     print(f"{entry.written_form}: {entry.part_of_speech}")
 """
 
-from korean_dict_models import (
+from .korean_dict_models import (
+    # Core feature model
     Feat,
+    # Translation and examples
     Equivalent,
     SenseExample,
+    SenseRelation,
+    Multimedia,
+    # Word sense
     Sense,
+    # Word forms
     Lemma,
     WordForm,
+    FormRepresentation,
     RelatedForm,
+    # Entry and lexicon
     LexicalEntry,
     Lexicon,
+    # Global metadata
     GlobalInformation,
+    # Root models
     LexicalResource,
     KoreanDictionary,
     # Type aliases
@@ -31,21 +41,32 @@ from korean_dict_models import (
 )
 
 __all__ = [
+    # Core feature model
     "Feat",
+    # Translation and examples
     "Equivalent",
     "SenseExample",
+    "SenseRelation",
+    "Multimedia",
+    # Word sense
     "Sense",
+    # Word forms
     "Lemma",
     "WordForm",
+    "FormRepresentation",
     "RelatedForm",
+    # Entry and lexicon
     "LexicalEntry",
     "Lexicon",
+    # Global metadata
     "GlobalInformation",
+    # Root models
     "LexicalResource",
     "KoreanDictionary",
+    # Type aliases
     "DictionaryEntry",
     "WordSense",
     "Translation",
 ]
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
